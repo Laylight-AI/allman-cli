@@ -27,6 +27,7 @@ import {
   mergeCookies,
   newCookieJar,
 } from "./cookies.js";
+import { curlAdapter, curlEnabled } from "./curl-adapter.js";
 import { proxyFailure, proxyStatusFailure, proxyTransport } from "./proxy.js";
 
 // ---------------------------------------------------------------------------
@@ -224,7 +225,9 @@ export class LinkedInApiClient {
    * own IP. Throws (ProxyError) rather than return a config that the
    * environment would cause to bypass the proxy.
    */
-  transportConfig(url: string): Pick<AxiosRequestConfig, "httpsAgent" | "httpAgent" | "proxy"> {
+  transportConfig(url: string): Pick<AxiosRequestConfig, "httpsAgent" | "httpAgent" | "proxy" | "adapter"> {
+    // ALLMAN_HTTP=curl-impersonate: Chrome's own handshake, through the same proxy (curl-adapter.ts).
+    if (curlEnabled()) return { adapter: curlAdapter(this.proxy) };
     return proxyTransport(this.proxy, url);
   }
 
