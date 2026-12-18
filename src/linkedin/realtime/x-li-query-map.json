@@ -1,0 +1,144 @@
+{
+ "topicToGraphQLQueryParams": {
+  "conversationsBroadcastTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.9aa87d6c0004ac997b786e918e6f3e1c",
+   "variables": {},
+   "extensions": {}
+  },
+  "conversationsTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.9aa87d6c0004ac997b786e918e6f3e1c",
+   "variables": {},
+   "extensions": {}
+  },
+  "conversationDeletesBroadcastTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.282abe5fa1a242cb76825c32dbbfaede",
+   "variables": {},
+   "extensions": {}
+  },
+  "conversationDeletesTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.282abe5fa1a242cb76825c32dbbfaede",
+   "variables": {},
+   "extensions": {}
+  },
+  "messageReactionSummariesBroadcastTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.14f744dc8a9512c62fb12dedd87103f4",
+   "variables": {},
+   "extensions": {}
+  },
+  "messageReactionSummariesTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.14f744dc8a9512c62fb12dedd87103f4",
+   "variables": {},
+   "extensions": {}
+  },
+  "messageSeenReceiptsBroadcastTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.46d20559583ba9cf0d70f868626edf99",
+   "variables": {},
+   "extensions": {}
+  },
+  "messageSeenReceiptsTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.46d20559583ba9cf0d70f868626edf99",
+   "variables": {},
+   "extensions": {}
+  },
+  "messagesBroadcastTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.d812455c087169d50688f2fe599db660",
+   "variables": {},
+   "extensions": {}
+  },
+  "messagesTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.d812455c087169d50688f2fe599db660",
+   "variables": {},
+   "extensions": {}
+  },
+  "replySuggestionBroadcastTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.412964c3f7f5a67fb0e56b6bb3a00028",
+   "variables": {},
+   "extensions": {}
+  },
+  "replySuggestionTopicV2": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.412964c3f7f5a67fb0e56b6bb3a00028",
+   "variables": {},
+   "extensions": {}
+  },
+  "typingIndicatorsBroadcastTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.c72c86e79028b05b6cafc4a03acc1e28",
+   "variables": {},
+   "extensions": {}
+  },
+  "typingIndicatorsTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.c72c86e79028b05b6cafc4a03acc1e28",
+   "variables": {},
+   "extensions": {}
+  },
+  "messagingSecondaryPreviewBannerTopic": {
+   "queryId": "voyagerMessagingDashRealtimeDecoration.7e837eb2d92f4f00045a0d0fa23bbdce",
+   "variables": {},
+   "extensions": {}
+  },
+  "reactionsTopic": {
+   "queryId": "liveVideoVoyagerSocialDashRealtimeDecoration.b8b33dedca7efbe34f1d7e84c3b3aa81",
+   "variables": {},
+   "extensions": {}
+  },
+  "commentsTopic": {
+   "queryId": "liveVideoVoyagerSocialDashRealtimeDecoration.2ad6eaea4317f40004bb916efaaf53b2",
+   "variables": {},
+   "extensions": {}
+  },
+  "reactionsOnCommentsTopic": {
+   "queryId": "liveVideoVoyagerSocialDashRealtimeDecoration.0a181b05b3751f72ae3eb489b77e3245",
+   "variables": {},
+   "extensions": {}
+  },
+  "socialPermissionsPersonalTopic": {
+   "queryId": "liveVideoVoyagerSocialDashRealtimeDecoration.170bf3bfbcca1da322e34f34f37fb954",
+   "variables": {},
+   "extensions": {}
+  },
+  "liveVideoPostTopic": {
+   "queryId": "liveVideoVoyagerFeedDashLiveUpdatesRealtimeDecoration.2c0a30b45de0b909dbddcb30fbee156b",
+   "variables": {},
+   "extensions": {}
+  },
+  "generatedJobDescriptionsTopic": {
+   "queryId": "voyagerHiringDashRealtimeDecoration.58501bc70ea8ce6b858527fb1be95007",
+   "variables": {},
+   "extensions": {}
+  },
+  "messageDraftsTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.55a2cb3a9a34dca409f833ba8d5dc2e5",
+   "variables": {},
+   "extensions": {}
+  },
+  "conversationDraftsTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.b0b920655190c2d44dbf5c883b8f7553",
+   "variables": {},
+   "extensions": {}
+  },
+  "messageDraftDeletesTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.e3e4c7121838321a42752b55f487a73e",
+   "variables": {},
+   "extensions": {}
+  },
+  "conversationDraftDeletesTopic": {
+   "queryId": "voyagerMessagingDashMessengerRealtimeDecoration.5288036a2c0e63f49d34ee32b139976c",
+   "variables": {},
+   "extensions": {}
+  },
+  "coachStreamingResponsesTopic": {
+   "queryId": "voyagerCoachDashGaiRealtimeDecoration.6f7ea051e53e07b7652cca129f2b08c1",
+   "variables": {},
+   "extensions": {}
+  },
+  "realtimeSearchResultClustersTopic": {
+   "queryId": "voyagerSearchDashRealtimeDecoration.e2dc1d32c67150a120a6ff5f3c55c45d",
+   "variables": {},
+   "extensions": {}
+  },
+  "memberVerificationResultsPersonalTopic": {
+   "queryId": "voyagerTrustDashVerificationRealTimeDecoration.78d27e95dba97623a3f209212e7ecbf3",
+   "variables": {},
+   "extensions": {}
+  }
+ }
+}

@@ -1,0 +1,6 @@
+{
+ "inAppAlertsTopic": "com.linkedin.voyager.dash.deco.identity.notifications.InAppAlert-53",
+ "professionalEventsTopic": "com.linkedin.voyager.dash.deco.events.ProfessionalEventDetailPage-65",
+ "tabBadgeUpdateTopic": "com.linkedin.voyager.dash.deco.notifications.RealtimeBadgingItemCountsEvent-1",
+ "topCardLiveVideoTopic": "com.linkedin.voyager.dash.deco.video.TopCardLiveVideo-11"
+}

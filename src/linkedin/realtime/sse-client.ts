@@ -20,12 +20,31 @@
  *         monorepo/lib/services/.../linkedin-api-services.ts
  */
 
+import { randomBytes, randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import axios from "axios";
 import * as output from "../../utils/output.js";
 import type { LinkedInApiClient } from "../api/client.js";
 import { buildCookieHeader, getCsrfToken } from "../api/cookies.js";
 import { ProxyError } from "../api/proxy.js";
+// Which events LinkedIn should push and in what shape (as LinkedIn's own web client sends them, captured from linkedin.com).
+// Without these the stream connects but only ever carries heartbeats.
+import queryMap from "./x-li-query-map.json" with { type: "json" };
+import recipeMap from "./x-li-recipe-map.json" with { type: "json" };
+
+const NORMALIZED_JSON = "application/vnd.linkedin.normalized+json+2.1";
+const X_LI_TRACK = JSON.stringify({
+  clientVersion: "1.13.49005",
+  mpVersion: "1.13.49005",
+  osName: "web",
+  timezoneOffset: 0,
+  timezone: "Europe/London",
+  deviceFormFactor: "DESKTOP",
+  mpName: "voyager-web",
+  displayDensity: 1,
+  displayWidth: 2560,
+  displayHeight: 1440,
+});
 
 const DEFAULT_ORIGIN = "https://www.linkedin.com";
 const SSE_PATH = "/realtime/connect";
@@ -85,7 +104,12 @@ export class SseClient {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private connectionId: string | null = null;
   private senderProfileUrn: string | null = null;
-  private mpVersion = "1.13.8751";
+  private mpVersion = "1.13.49005";
+  // Our own id for this realtime session: sent on connect and in every heartbeat (LinkedIn's web client does the same).
+  private realtimeSessionId: string = randomUUID();
+  private pageInstance = `urn:li:page:messaging_index;${randomBytes(16).toString("base64")}`;
+  // LinkedIn sends each message on both its personal and broadcast topic: pass each on once.
+  private seenMessages = new Set<string>();
 
   constructor(
     private readonly apiClient: LinkedInApiClient,
@@ -161,21 +185,21 @@ export class SseClient {
       params: { rc: "1" },
       headers: {
         accept: "text/event-stream",
-        "accept-language": "en-US,en;q=0.9",
+        "accept-language": "en-GB,en;q=0.9",
         "x-li-lang": "en_US",
         "x-restli-protocol-version": "2.0.0",
-        "x-li-track": JSON.stringify({
-          clientVersion: "1.13.8751",
-          mpVersion: "1.13.8751",
-          osName: "web",
-          timezoneOffset: -5,
-          timezone: "America/New York",
-          deviceFormFactor: "DESKTOP",
-          mpName: "voyager-web",
-          displayDensity: 1,
-          displayWidth: 2560,
-          displayHeight: 1440,
-        }),
+        "x-li-track": X_LI_TRACK,
+        "x-li-page-instance": this.pageInstance,
+        "x-li-accept": NORMALIZED_JSON,
+        "x-li-query-accept": "application/graphql",
+        "x-li-query-map": JSON.stringify(queryMap),
+        "x-li-recipe-accept": NORMALIZED_JSON,
+        "x-li-recipe-map": JSON.stringify(recipeMap),
+        "x-li-realtime-session": this.realtimeSessionId,
+        priority: "u=1, i",
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
         "csrf-token": csrfToken,
         cookie: cookieHeader,
         referer: "https://www.linkedin.com/messaging/",
@@ -199,7 +223,11 @@ export class SseClient {
       throw new Error("LinkedIn session expired. Run `allman login` to re-authenticate.");
     }
 
-    output.debug(`SSE: connected (HTTP ${response.status})`);
+    if (response.status === 400) {
+      this.realtimeSessionId = randomUUID();
+      throw new Error("realtime connect rejected (HTTP 400); retrying with a new session id");
+    }
+    output.debug(`SSE: connected (HTTP ${response.status}, session ${this.realtimeSessionId})`);
 
     const rl = createInterface({
       input: response.data as NodeJS.ReadableStream,
@@ -234,10 +262,8 @@ export class SseClient {
       | undefined;
     if (clientConn) {
       const id = typeof clientConn.id === "string" ? clientConn.id : null;
-      if (id) {
-        this.connectionId = id;
-        this.startHeartbeat(id);
-      }
+      if (id) this.connectionId = id;
+      this.startHeartbeat(this.connectionId ?? this.realtimeSessionId);
       return { type: "connected", connectionId: this.connectionId ?? "" };
     }
 
@@ -262,6 +288,22 @@ export class SseClient {
     const topicName = topicMatch ? topicMatch[1] : null;
 
     const payload = (decorated.payload ?? decorated) as Record<string, unknown>;
+
+    const decoratedMessage = (
+      (payload.data as Record<string, unknown> | undefined)?.doDecorateMessageMessengerRealtimeDecoration as
+        | Record<string, unknown>
+        | undefined
+    )?.result as Record<string, unknown> | undefined;
+    if (decoratedMessage) {
+      const event = this.parseDecoratedMessage(decoratedMessage);
+      const key = event.messageUrn ? `${event.messageUrn}:${event.body}` : null;
+      if (key) {
+        if (this.seenMessages.has(key)) return null;
+        this.seenMessages.add(key);
+        if (this.seenMessages.size > 500) this.seenMessages.delete(this.seenMessages.values().next().value as string);
+      }
+      return event;
+    }
 
     if (topicName === "messagesTopic") {
       return this.parseMessageEvent(payload);
@@ -356,6 +398,32 @@ export class SseClient {
     };
   }
 
+  /** A message in LinkedIn's current realtime shape (messenger GraphQL decoration). */
+  private parseDecoratedMessage(result: Record<string, unknown>): SseEvent {
+    const body = (result.body as Record<string, unknown> | undefined)?.text as string | undefined;
+    // sender.entityUrn: urn:li:msg_messagingParticipant:urn:li:fsd_profile:ID
+    const senderUrn = (result.sender as Record<string, unknown> | undefined)?.entityUrn as string | undefined;
+    const profileMatch = senderUrn?.match(/urn:li:fsd_profile:[^,)]+/);
+    const fromUrn = profileMatch ? profileMatch[0] : senderUrn;
+    const conversationUrn =
+      (result.backendConversationUrn as string | undefined) ??
+      ((result.conversation as Record<string, unknown> | undefined)?.backendUrn as string | undefined) ??
+      ((result.conversation as Record<string, unknown> | undefined)?.entityUrn as string | undefined);
+    const messageUrn = (result.backendUrn as string | undefined) ?? (result.entityUrn as string | undefined);
+    const originToken = (result.originToken as string | undefined) ?? undefined;
+    const fromMe = fromUrn !== undefined && fromUrn === this.senderProfileUrn;
+    return {
+      type: fromMe || originToken ? "message.sent_echo" : "message.received",
+      messageUrn,
+      conversationUrn,
+      fromUrn,
+      body: body ?? "",
+      timestamp: (result.deliveredAt as number | undefined) ?? Date.now(),
+      originToken,
+      raw: result,
+    };
+  }
+
   private parseTypingEvent(payload: Record<string, unknown>): SseEvent {
     return {
       type: "typing",
@@ -396,8 +464,7 @@ export class SseClient {
   private startHeartbeat(connectionId: string): void {
     this.stopHeartbeat();
     let isFirst = true;
-
-    this.heartbeatTimer = setInterval(async () => {
+    const beat = async () => {
       try {
         await this.sendHeartbeat(connectionId, isFirst);
         output.debug("SSE: heartbeat sent");
@@ -405,11 +472,14 @@ export class SseClient {
       } catch (err: unknown) {
         output.debug(`SSE: heartbeat failed: ${String(err)}`);
       }
-    }, HEARTBEAT_INTERVAL_MS);
+    };
+    // The web client beats as soon as it connects, then every minute.
+    void beat();
+    this.heartbeatTimer = setInterval(beat, HEARTBEAT_INTERVAL_MS);
   }
 
   /** One keep-alive POST. Uses the account's network path like the stream. */
-  private async sendHeartbeat(connectionId: string, isFirst: boolean): Promise<void> {
+  private async sendHeartbeat(_connectionId: string, isFirst: boolean): Promise<void> {
     const jar = this.apiClient.getJar();
     const csrfToken = (await getCsrfToken(jar)) ?? "";
     const cookieHeader = await buildCookieHeader(jar);
@@ -418,22 +488,28 @@ export class SseClient {
     await axios
       .post(
         heartbeatUrl,
-        {
-          action: "sendHeartbeat",
+        JSON.stringify({
           isFirstHeartbeat: isFirst,
           isLastHeartbeat: false,
-          realtimeSessionId: connectionId,
+          realtimeSessionId: this.realtimeSessionId,
           mpName: "voyager-web",
           mpVersion: this.mpVersion,
           clientId: "voyager-web",
           actorUrn: this.senderProfileUrn,
           contextUrns: [this.senderProfileUrn],
-        },
+        }),
         {
+          params: { action: "sendHeartbeat" },
           headers: {
+            accept: "*/*",
             "csrf-token": csrfToken,
             cookie: cookieHeader,
-            "content-type": "application/json",
+            "content-type": "text/plain;charset=UTF-8",
+            origin: "https://www.linkedin.com",
+            referer: "https://www.linkedin.com/messaging/",
+            "x-li-page-instance": this.pageInstance,
+            "x-li-track": X_LI_TRACK,
+            "x-restli-protocol-version": "2.0.0",
           },
           ...this.apiClient.transportConfig(heartbeatUrl),
         }

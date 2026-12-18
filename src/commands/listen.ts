@@ -175,6 +175,17 @@ async function handleEvent(
         }
       }
 
+      // LinkedIn can push a message again (a reconnect, its broadcast twin): one already kept is not news.
+      if (convId) {
+        const urns = new Set([realUrn, event.messageUrn].filter(Boolean));
+        const ts = event.timestamp ?? timestamp;
+        const kept = await conversations.readMessages(convId, { since: ts - 1 }).catch(() => []);
+        if (kept.some((m) => urns.has(m.urn))) {
+          debug(`listen: ${event.messageUrn} already kept, not emitted again`);
+          return;
+        }
+      }
+
       emitEvent({
         event: isFromMe ? "message.sent" : "message.received",
         account: profileId,
