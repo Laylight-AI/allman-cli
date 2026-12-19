@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { AxiosHeaders, type InternalAxiosRequestConfig } from "axios";
 import { curlArgs, curlEnabled, headEnd, parseHead } from "../../src/linkedin/api/curl-adapter.js";
 
@@ -46,6 +46,12 @@ describe("curl-impersonate adapter", () => {
     expect(args.some((a) => a.toLowerCase().startsWith("user-agent"))).toBe(false);
     expect(args[args.length - 1]).toBe("https://www.linkedin.com/voyager/api/me?action=x");
     expect(body?.toString()).toBe('{"a":1}');
+  });
+
+  test("follows redirects as axios would, unless told not to", () => {
+    expect(curlArgs(config(), undefined).args).toContain("-L");
+    const strict = curlArgs(config({ maxRedirects: 0 }), undefined).args;
+    expect(strict).not.toContain("-L");
   });
 
   test("streams without a time limit", () => {

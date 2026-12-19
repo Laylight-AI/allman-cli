@@ -23,6 +23,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 import type { ProxyConfig } from "../../store/types.js";
+import * as output from "../../utils/output.js";
 import { proxyUrl } from "./proxy.js";
 
 export function curlEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -44,6 +45,9 @@ export function curlArgs(
   const method = (config.method ?? "get").toUpperCase();
   const args = ["-sS", "-i", "--compressed", "--noproxy", "", "-X", method];
   if (proxy) args.push("-x", proxyUrl(proxy));
+  // As axios: follow redirects unless the caller set maxRedirects 0 (allman does, to spot LinkedIn's login redirect).
+  const redirects = config.maxRedirects ?? 5;
+  if (redirects > 0) args.push("-L", "--max-redirs", String(redirects));
   const stream = config.responseType === "stream";
   if (stream) args.push("-N");
   else if (config.timeout) args.push("--max-time", String(Math.ceil(config.timeout / 1000)));
@@ -136,6 +140,11 @@ export function curlAdapter(proxy: ProxyConfig | undefined): AxiosAdapter {
           config,
           request: { curl: true },
         };
+        if (status >= 300) {
+          // What LinkedIn refused, and how: a 401, or a redirect (to the login page or elsewhere).
+          const where = headers.location ? ` -> ${headers.location}` : "";
+          output.debug(`curl: ${(config.method ?? "get").toUpperCase()} ${axios.getUri(config).split("?")[0]} → ${status}${where}`);
+        }
         const validate = config.validateStatus;
         if (!validate || validate(status)) resolve(response);
         else
