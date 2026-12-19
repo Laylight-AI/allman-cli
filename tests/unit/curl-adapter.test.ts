@@ -54,6 +54,15 @@ describe("curl-impersonate adapter", () => {
     expect(strict).not.toContain("-L");
   });
 
+  test("calls LinkedIn the way its own page's fetch() does, not as an address-bar visit", () => {
+    const { args } = curlArgs(config({ method: "post", data: "x" }), undefined);
+    for (const h of ["Sec-Fetch-Mode: cors", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Dest: empty", "Sec-Fetch-User:",
+      "Upgrade-Insecure-Requests:", "Origin: https://www.linkedin.com"]) {
+      expect(args).toContain(h);
+    }
+    expect(curlArgs(config(), undefined).args).not.toContain("Origin: https://www.linkedin.com");
+  });
+
   test("streams without a time limit", () => {
     const { args } = curlArgs(config({ responseType: "stream", timeout: 5000 }), undefined);
     expect(args).toContain("-N");

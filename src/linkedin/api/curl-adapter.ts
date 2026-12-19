@@ -51,6 +51,20 @@ export function curlArgs(
   const stream = config.responseType === "stream";
   if (stream) args.push("-N");
   else if (config.timeout) args.push("--max-time", String(Math.ceil(config.timeout / 1000)));
+  // curl-impersonate's Chrome defaults describe a page typed into the address bar (navigate, site none,
+  // upgrade-insecure-requests). LinkedIn's web app calls its API with fetch() from linkedin.com, and an address-bar
+  // visit to an API URL with the session's cookies is answered with a redirect or a 401. Send what fetch() sends.
+  args.push(
+    "-H", "Sec-Fetch-Dest: empty",
+    "-H", "Sec-Fetch-Mode: cors",
+    "-H", "Sec-Fetch-Site: same-origin",
+    "-H", "Priority: u=1, i",
+    "-H", "Sec-Fetch-User:",
+    "-H", "Upgrade-Insecure-Requests:",
+    "-H", "Cache-Control:",
+    "-H", "Referer: https://www.linkedin.com/messaging/"
+  );
+  if (method !== "GET" && method !== "HEAD") args.push("-H", "Origin: https://www.linkedin.com");
   const headers = AxiosHeaders.from(config.headers as never).toJSON() as Record<string, unknown>;
   for (const [name, value] of Object.entries(headers)) {
     if (value === undefined || value === null || value === false) continue;
