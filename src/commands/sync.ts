@@ -213,6 +213,7 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   if (!options.json) output.info("Fetching conversation list...");
 
   outer: while (true) {
+    await pace();
     const { conversations: convPage, nextCursor: cursor } = await listConversations(
       apiClient,
       myProfileUrn,
@@ -362,6 +363,24 @@ function extractHttpStatus(err: unknown): number | null {
   return null;
 }
 
+/**
+ * ALLMAN_SYNC_PACE_MS="2000-6000": a random pause before every page fetched, so a backfill reads like someone
+ * scrolling rather than a burst. Unset (the default) means no pause; the download limiter still caps volume.
+ */
+export function paceRange(raw = process.env.ALLMAN_SYNC_PACE_MS): [number, number] | null {
+  const match = raw?.trim().match(/^(\d+)(?:-(\d+))?$/);
+  if (!match) return null;
+  const low = Number(match[1]);
+  const high = match[2] ? Number(match[2]) : low;
+  return high >= low && high > 0 ? [low, high] : null;
+}
+
+function pace(): Promise<void> {
+  const range = paceRange();
+  if (!range) return Promise.resolve();
+  return sleep(range[0] + Math.random() * (range[1] - range[0]));
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -410,6 +429,7 @@ async function syncConversationMessages(
   const allMessages: StoredMessage[] = [];
 
   while (fetched < messageLimit) {
+    await pace();
     // Reserve a page worth of slots up front. Worst case we ask for slightly
     // more than we use; the limiter ages them out either way.
     await downloadLimiter.acquire(MESSAGES_PER_PAGE);
