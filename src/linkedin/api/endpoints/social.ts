@@ -9,9 +9,14 @@
  * normalized JSON defensively: anything they can't place is left out, not guessed.
  */
 
+import { encodeUrn } from "../../../utils/urn.js";
 import type { LinkedInApiClient } from "../client.js";
 
 const API = "https://www.linkedin.com/voyager/api";
+// The web app's member-posts query (profile → Activity → Posts). linkedincli's REST
+// identity/profileUpdatesV2 now answers 400. Query ids change when LinkedIn ships;
+// capture the new one from linkedin.com when this one stops answering.
+const MEMBER_POSTS_QUERY = "voyagerFeedDashProfileUpdates.be2623b61657a92a693eb8d9c67aeec0";
 
 type Json = Record<string, unknown>;
 
@@ -97,17 +102,11 @@ export async function fetchMemberPostsRaw(
   count = 20,
   start = 0
 ): Promise<unknown> {
+  // Rest.li variables, not JSON: built by hand so the URN is encoded once and the brackets stay as they are.
+  const variables = `(count:${count},start:${start},profileUrn:${encodeUrn(`urn:li:fsd_profile:${profileId}`)})`;
   return client.request({
     method: "GET",
-    url: `${API}/identity/profileUpdatesV2`,
-    params: {
-      count: String(count),
-      start: String(start),
-      q: "memberShareFeed",
-      moduleKey: "member-shares:phone",
-      includeLongTermHistory: "true",
-      profileUrn: `urn:li:fsd_profile:${profileId}`,
-    },
+    url: `${API}/graphql?includeWebMetadata=true&variables=${variables}&queryId=${MEMBER_POSTS_QUERY}`,
   });
 }
 
@@ -117,8 +116,10 @@ export function parseMemberPosts(raw: unknown): MemberPost[] {
   const posts: MemberPost[] = [];
   const seen = new Set<string>();
   for (const item of items) {
-    const meta = item.updateMetadata as Json | undefined;
-    const activityUrn = typeof meta?.urn === "string" ? meta.urn : null;
+    // Dash updates carry metadata.backendUrn; the older REST ones updateMetadata.urn.
+    const meta = (item.metadata ?? item.updateMetadata) as Json | undefined;
+    const urn = meta?.backendUrn ?? meta?.urn;
+    const activityUrn = typeof urn === "string" ? urn : null;
     if (!activityUrn?.startsWith("urn:li:activity:") || seen.has(activityUrn)) continue;
     // A repost's own commentary can be empty; the post it shares is a separate entity.
     const body = text(item.commentary) ?? "";

@@ -58,14 +58,36 @@ describe("posts", () => {
     expect(new Date(post?.createdAt ?? 0).getUTCFullYear()).toBe(2025);
   });
 
-  it("asks for the member's share feed", async () => {
+  it("asks the web app's member-posts query, the URN encoded once", async () => {
     const { client, calls } = recorder();
     await fetchMemberPostsRaw(client, "ACoAAB", 5);
     expect(calls[0]).toMatchObject({
       method: "GET",
-      url: "https://www.linkedin.com/voyager/api/identity/profileUpdatesV2",
-      params: { q: "memberShareFeed", count: "5", profileUrn: "urn:li:fsd_profile:ACoAAB" },
+      url:
+        "https://www.linkedin.com/voyager/api/graphql?includeWebMetadata=true" +
+        "&variables=(count:5,start:0,profileUrn:urn%3Ali%3Afsd_profile%3AACoAAB)" +
+        "&queryId=voyagerFeedDashProfileUpdates.be2623b61657a92a693eb8d9c67aeec0",
     });
+  });
+
+  it("reads the dash update shape the query answers with", () => {
+    const raw = {
+      included: [
+        {
+          $type: "com.linkedin.voyager.dash.feed.Update",
+          entityUrn: "urn:li:fsd_update:x",
+          metadata: { backendUrn: `urn:li:activity:${ACTIVITY}` },
+          commentary: { text: { text: "Dash post" } },
+          "*socialDetail": "urn:li:fsd_socialDetail:x",
+        },
+        {
+          entityUrn: "urn:li:fsd_socialDetail:x",
+          "*totalSocialActivityCounts": "urn:li:fsd_counts:x",
+        },
+        { entityUrn: "urn:li:fsd_counts:x", numLikes: 4, numComments: 0 },
+      ],
+    };
+    expect(parseMemberPosts(raw)).toMatchObject([{ text: "Dash post", likes: 4, comments: 0 }]);
   });
 
   it("finds the activity id in a URN, a feed URL or on its own", () => {
