@@ -157,6 +157,18 @@ export type LinkedInErrorCode =
  * persistence layer can merge just those cookies into whatever is on disk
  * instead of overwriting the file with this process's snapshot.
  */
+/** Is `location` (absolute or relative) the same host and path as `url`? Query strings may differ. */
+export function isSameEndpoint(url: string, location: string): boolean {
+  if (!location) return false;
+  try {
+    const a = new URL(url, "https://www.linkedin.com");
+    const b = new URL(location, a);
+    return a.host === b.host && a.pathname === b.pathname;
+  } catch {
+    return false;
+  }
+}
+
 export type CookiePersistFn = (updatedJar: CookieJar, setCookieHeaders: string[]) => Promise<void>;
 export type RateStatePersistFn = (lastMessageSentAt: number) => Promise<void>;
 
@@ -263,7 +275,7 @@ export class LinkedInApiClient {
     return this.jar;
   }
 
-  async request<T = unknown>(options: ApiRequestOptions): Promise<T> {
+  async request<T = unknown>(options: ApiRequestOptions, attempt = 0): Promise<T> {
     // Enforce rate limit on outbound message sends
     if (options.method === "POST" && options.url.includes(MESSAGES_ENDPOINT) && this.rateLimiter) {
       await this.rateLimiter.acquire();
@@ -319,6 +331,21 @@ export class LinkedInApiClient {
       // Before reading an error status as LinkedIn's, rule out the proxy.
       const proxyErr = await proxyStatusFailure(this.proxy, response.status, options.url);
       if (proxyErr) throw new LinkedInError(proxyErr.message, "PROXY_ERROR", response.status);
+    }
+
+    // A redirect back to the same URL hands over cookies (LinkedIn's routing cookies) and asks for
+    // the request again, as a browser would: keep them and retry. Any other redirect is the login one.
+    if (response.status >= 300 && response.status < 400 && response.status !== 304) {
+      const location = String(response.headers?.location ?? "");
+      output.debug(`${options.method} ${options.url.split("?")[0]} → ${response.status} -> ${location.slice(0, 160)}`);
+      const setCookies = this.extractSetCookieHeaders(response);
+      if (attempt < 2 && setCookies.length > 0 && isSameEndpoint(options.url, location)) {
+        await mergeCookies(this.jar, setCookies);
+        if (this.onCookieUpdate) await this.onCookieUpdate(this.jar, setCookies);
+        return this.request<T>(options, attempt + 1);
+      }
+    } else if (response.status >= 400) {
+      output.debug(`${options.method} ${options.url.split("?")[0]} → ${response.status}`);
     }
 
     // Handle error status codes — includes 3xx redirects (LinkedIn 302s on session
