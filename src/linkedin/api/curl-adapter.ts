@@ -52,8 +52,8 @@ export function curlArgs(
   if (stream) args.push("-N");
   else if (config.timeout) args.push("--max-time", String(Math.ceil(config.timeout / 1000)));
   // curl-impersonate's Chrome defaults describe a page typed into the address bar (navigate, site none,
-  // upgrade-insecure-requests). LinkedIn's web app calls its API with fetch() from linkedin.com, and an address-bar
-  // visit to an API URL with the session's cookies is answered with a redirect or a 401. Send what fetch() sends.
+  // upgrade-insecure-requests). LinkedIn's web app calls its API from page scripts on linkedin.com, and an address-bar
+  // visit to an API URL with the session's cookies is answered with a redirect or a 401. Send what those calls send.
   args.push(
     "-H", "Sec-Fetch-Dest: empty",
     "-H", "Sec-Fetch-Mode: cors",
