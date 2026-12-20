@@ -30,6 +30,14 @@ import { reactCommand } from "./commands/react.js";
 import { readCommand } from "./commands/read.js";
 import { searchCommand } from "./commands/search.js";
 import { sendCommand } from "./commands/send.js";
+import {
+  commentCommand,
+  invitationCommand,
+  invitationsCommand,
+  postCommand,
+  postsCommand,
+  reactPostCommand,
+} from "./commands/social.js";
 import { startCommand } from "./commands/start.js";
 import { statusCommand } from "./commands/status.js";
 import { storeCommitCommand, storePathCommand, storeStatusCommand } from "./commands/store-cmd.js";
@@ -167,6 +175,99 @@ program
       refresh: opts.refresh,
       json: opts.json ?? globalOpts.json,
     });
+  });
+
+// ---------------------------------------------------------------------------
+// posts, invitations, publishing and engaging (endpoints/social.ts)
+// ---------------------------------------------------------------------------
+
+function common(
+  opts: Record<string, unknown>,
+  cmd: { parent?: { opts(): Record<string, unknown> } | null }
+) {
+  const g = cmd.parent?.opts() ?? {};
+  return {
+    account: (opts.account ?? g.account) as string | undefined,
+    store: (opts.store ?? g.store) as string | undefined,
+    json: (opts.json ?? g.json) as boolean | undefined,
+    raw: opts.raw as boolean | undefined,
+  };
+}
+
+program
+  .command("posts")
+  .description("List a member's posts (your own by default), newest first")
+  .option("-p, --profile <id>", "profile id (ACo…) whose posts to list")
+  .option("-n, --limit <n>", "how many", (v) => Number.parseInt(v, 10), 20)
+  .option("-a, --account <slug>", "account to use")
+  .option("-s, --store <path>", "store directory")
+  .option("--raw", "print LinkedIn's answer as is")
+  .option("--json", "NDJSON, one post per line")
+  .action(async (opts, cmd) => {
+    await postsCommand({ ...common(opts, cmd), profile: opts.profile, limit: opts.limit });
+  });
+
+program
+  .command("invitations")
+  .description("List pending connection invitations you received (or --sent)")
+  .option("--sent", "the ones you sent")
+  .option("-n, --limit <n>", "how many", (v) => Number.parseInt(v, 10), 100)
+  .option("-a, --account <slug>", "account to use")
+  .option("-s, --store <path>", "store directory")
+  .option("--raw", "print LinkedIn's answer as is")
+  .option("--json", "NDJSON, one invitation per line")
+  .action(async (opts, cmd) => {
+    await invitationsCommand({ ...common(opts, cmd), sent: opts.sent, limit: opts.limit });
+  });
+
+program
+  .command("invitation")
+  .description("Accept or ignore an invitation you received (id and secret from `invitations`)")
+  .argument("<action>", "accept or ignore")
+  .argument("<id>", "invitation id")
+  .argument("<secret>", "invitation shared secret")
+  .option("-a, --account <slug>", "account to use")
+  .option("-s, --store <path>", "store directory")
+  .option("--json", "output as JSON")
+  .action(async (action, id, secret, opts, cmd) => {
+    await invitationCommand(action, id, secret, common(opts, cmd));
+  });
+
+program
+  .command("post")
+  .description("Publish a text post")
+  .argument("<text>", "the post")
+  .option("--connections", "visible to your connections only")
+  .option("-a, --account <slug>", "account to use")
+  .option("-s, --store <path>", "store directory")
+  .option("--raw", "print LinkedIn's answer as is")
+  .option("--json", "output as JSON")
+  .action(async (text, opts, cmd) => {
+    await postCommand(text, { ...common(opts, cmd), connections: opts.connections });
+  });
+
+program
+  .command("comment")
+  .description("Comment on a post")
+  .argument("<post>", "activity URN, feed URL or activity id")
+  .argument("<text>", "the comment")
+  .option("-a, --account <slug>", "account to use")
+  .option("-s, --store <path>", "store directory")
+  .option("--json", "output as JSON")
+  .action(async (post, text, opts, cmd) => {
+    await commentCommand(post, text, common(opts, cmd));
+  });
+
+program
+  .command("react-post")
+  .description("React to a post (LIKE, PRAISE, APPRECIATION, EMPATHY, INTEREST, ENTERTAINMENT)")
+  .argument("<post>", "activity URN, feed URL or activity id")
+  .argument("[reaction]", "reaction type", "LIKE")
+  .option("-a, --account <slug>", "account to use")
+  .option("-s, --store <path>", "store directory")
+  .option("--json", "output as JSON")
+  .action(async (post, reaction, opts, cmd) => {
+    await reactPostCommand(post, reaction, common(opts, cmd));
   });
 
 // ---------------------------------------------------------------------------
