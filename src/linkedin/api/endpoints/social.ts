@@ -205,7 +205,8 @@ export function parseInvitations(raw: unknown, direction: "received" | "sent"): 
       headline: (person?.occupation as string) ?? (person?.headline as string) ?? null,
       publicIdentifier: (person?.publicIdentifier as string) ?? null,
       profileUrn: (person?.dashEntityUrn as string) ?? (person?.entityUrn as string) ?? null,
-      kind: String(item.invitationType ?? item.genericInvitationType ?? "CONNECTION"),
+      // invitationType says which list it came from (SENT, …); an event or page invite says so separately.
+      kind: item.fromEvent ? "EVENT" : String(item.genericInvitationType ?? "CONNECTION"),
     });
   }
   return out;

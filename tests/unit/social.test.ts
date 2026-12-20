@@ -109,7 +109,7 @@ describe("invitations", () => {
           sharedSecret: "s3cr3t",
           sentTime: 1797000000000,
           message: "Met at the meetup",
-          invitationType: "CONNECTION",
+          invitationType: "RECEIVED",
           "*fromMember": "urn:li:fs_miniProfile:ACoAAB",
         },
         {
@@ -135,6 +135,30 @@ describe("invitations", () => {
         profileUrn: "urn:li:fs_miniProfile:ACoAAB",
         kind: "CONNECTION",
       },
+    ]);
+  });
+
+  it("calls a sent invitation a connection, and an event invite an event", () => {
+    const raw = {
+      included: [
+        {
+          entityUrn: "urn:li:fs_relInvitation:1",
+          sharedSecret: "a",
+          invitationType: "SENT",
+          "*toMember": "m1",
+        },
+        {
+          entityUrn: "urn:li:fs_relInvitation:2",
+          sharedSecret: "b",
+          invitationType: "SENT",
+          fromEvent: true,
+        },
+        { entityUrn: "m1", publicIdentifier: "janeroe" },
+      ],
+    };
+    expect(parseInvitations(raw, "sent").map((i) => [i.publicIdentifier, i.kind])).toEqual([
+      ["janeroe", "CONNECTION"],
+      [null, "EVENT"],
     ]);
   });
 
