@@ -206,6 +206,7 @@ export class SseClient {
         referer: "https://www.linkedin.com/messaging/",
         "user-agent":
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        ...this.apiClient.browserHeaders(),
       },
       responseType: "stream",
       timeout: 0, // no timeout for SSE
@@ -308,9 +309,8 @@ export class SseClient {
     const payload = (decorated.payload ?? decorated) as Record<string, unknown>;
 
     const decoratedMessage = (
-      (payload.data as Record<string, unknown> | undefined)?.doDecorateMessageMessengerRealtimeDecoration as
-        | Record<string, unknown>
-        | undefined
+      (payload.data as Record<string, unknown> | undefined)
+        ?.doDecorateMessageMessengerRealtimeDecoration as Record<string, unknown> | undefined
     )?.result as Record<string, unknown> | undefined;
     if (decoratedMessage) {
       const event = this.parseDecoratedMessage(decoratedMessage);
@@ -318,7 +318,8 @@ export class SseClient {
       if (key) {
         if (this.seenMessages.has(key)) return null;
         this.seenMessages.add(key);
-        if (this.seenMessages.size > 500) this.seenMessages.delete(this.seenMessages.values().next().value as string);
+        if (this.seenMessages.size > 500)
+          this.seenMessages.delete(this.seenMessages.values().next().value as string);
       }
       return event;
     }
@@ -420,14 +421,21 @@ export class SseClient {
   private parseDecoratedMessage(result: Record<string, unknown>): SseEvent {
     const body = (result.body as Record<string, unknown> | undefined)?.text as string | undefined;
     // sender.entityUrn: urn:li:msg_messagingParticipant:urn:li:fsd_profile:ID
-    const senderUrn = (result.sender as Record<string, unknown> | undefined)?.entityUrn as string | undefined;
+    const senderUrn = (result.sender as Record<string, unknown> | undefined)?.entityUrn as
+      | string
+      | undefined;
     const profileMatch = senderUrn?.match(/urn:li:fsd_profile:[^,)]+/);
     const fromUrn = profileMatch ? profileMatch[0] : senderUrn;
     const conversationUrn =
       (result.backendConversationUrn as string | undefined) ??
-      ((result.conversation as Record<string, unknown> | undefined)?.backendUrn as string | undefined) ??
-      ((result.conversation as Record<string, unknown> | undefined)?.entityUrn as string | undefined);
-    const messageUrn = (result.backendUrn as string | undefined) ?? (result.entityUrn as string | undefined);
+      ((result.conversation as Record<string, unknown> | undefined)?.backendUrn as
+        | string
+        | undefined) ??
+      ((result.conversation as Record<string, unknown> | undefined)?.entityUrn as
+        | string
+        | undefined);
+    const messageUrn =
+      (result.backendUrn as string | undefined) ?? (result.entityUrn as string | undefined);
     const originToken = (result.originToken as string | undefined) ?? undefined;
     const fromMe = fromUrn !== undefined && fromUrn === this.senderProfileUrn;
     return {

@@ -28,7 +28,7 @@
  */
 
 import type { BrowserContext, Page } from "playwright";
-import type { ProxyConfig } from "../../store/types.js";
+import type { BrowserIdentity, ProxyConfig } from "../../store/types.js";
 import * as output from "../../utils/output.js";
 import { cookiesFromPlaywright, isAuthenticated, type PlaywrightCookie } from "../api/cookies.js";
 import { describeProxy, toPlaywrightProxy } from "../api/proxy.js";
@@ -47,6 +47,8 @@ export interface AuthResult {
   profileUrl: string | null;
   imageUrl: string | null;
   cookieJar: object;
+  /** The remote browser's identity (CDP login only). */
+  browser?: BrowserIdentity;
   error?: string;
 }
 

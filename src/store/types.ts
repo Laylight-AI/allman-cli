@@ -73,6 +73,8 @@ export interface AccountQueryCache {
 
 export interface AccountConfig {
   proxy?: ProxyConfig;
+  /** Set by a remote-browser (--cdp-url) login; absent means allman's own browser. */
+  browser?: BrowserIdentity;
   /** Minimum ms between outbound messages. Default: 3000 */
   rateLimit?: {
     minMessageIntervalMs: number;
@@ -105,6 +107,18 @@ export interface AccountConfig {
     remote?: string;
     autoPush?: boolean;
   };
+}
+
+/**
+ * The browser a session was signed in with. LinkedIn revokes a session that
+ * shows up under a different browser, so API calls present this one.
+ */
+export interface BrowserIdentity {
+  userAgent: string;
+  secChUa?: string;
+  secChUaPlatform?: string;
+  secChUaMobile?: string;
+  acceptLanguage?: string;
 }
 
 export interface ProxyConfig {

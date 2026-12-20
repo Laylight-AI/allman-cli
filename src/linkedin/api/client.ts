@@ -17,7 +17,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import axios, { type AxiosRequestConfig, type AxiosResponse } from "axios";
 import type { CookieJar } from "tough-cookie";
-import type { AccountRecord, ProxyConfig } from "../../store/types.js";
+import type { AccountRecord, BrowserIdentity, ProxyConfig } from "../../store/types.js";
 import * as output from "../../utils/output.js";
 import type { RateLimiter } from "../../utils/rate-limiter.js";
 import {
@@ -187,6 +187,8 @@ export interface ApiClientOptions {
   onRateStateUpdate?: RateStatePersistFn;
   /** Proxy configuration (from account config). */
   proxy?: ProxyConfig;
+  /** The browser the session was signed in with (from account config). */
+  browser?: BrowserIdentity;
 }
 
 export interface ApiRequestOptions {
@@ -210,6 +212,7 @@ export class LinkedInApiClient {
   private readonly rateLimiter?: RateLimiter;
   private readonly onRateStateUpdate?: RateStatePersistFn;
   private readonly proxy?: ProxyConfig;
+  private readonly browser?: BrowserIdentity;
 
   constructor(options: ApiClientOptions) {
     this.jar = loadCookieJar(options.account);
@@ -217,6 +220,19 @@ export class LinkedInApiClient {
     this.rateLimiter = options.rateLimiter;
     this.onRateStateUpdate = options.onRateStateUpdate;
     this.proxy = options.proxy;
+    this.browser = options.browser;
+  }
+
+  /** Headers that say which browser this is: the signed-in one when known, else allman's default. */
+  browserHeaders(): Record<string, string> {
+    const b = this.browser;
+    if (!b) return {};
+    const headers: Record<string, string> = { "user-agent": b.userAgent };
+    if (b.secChUa) headers["sec-ch-ua"] = b.secChUa;
+    if (b.secChUaPlatform) headers["sec-ch-ua-platform"] = b.secChUaPlatform;
+    if (b.secChUaMobile) headers["sec-ch-ua-mobile"] = b.secChUaMobile;
+    if (b.acceptLanguage) headers["accept-language"] = b.acceptLanguage;
+    return headers;
   }
 
   /** Replace the internal cookie jar (e.g. after login). */
@@ -237,7 +253,9 @@ export class LinkedInApiClient {
    * own IP. Throws (ProxyError) rather than return a config that the
    * environment would cause to bypass the proxy.
    */
-  transportConfig(url: string): Pick<AxiosRequestConfig, "httpsAgent" | "httpAgent" | "proxy" | "adapter"> {
+  transportConfig(
+    url: string
+  ): Pick<AxiosRequestConfig, "httpsAgent" | "httpAgent" | "proxy" | "adapter"> {
     // ALLMAN_HTTP=curl-impersonate: Chrome's own handshake, through the same proxy (curl-adapter.ts).
     if (curlEnabled()) return { adapter: curlAdapter(this.proxy) };
     return proxyTransport(this.proxy, url);
@@ -296,6 +314,7 @@ export class LinkedInApiClient {
 
     const headers: Record<string, string> = {
       ...FALLBACK_HEADERS,
+      ...this.browserHeaders(),
       cookie: cookieHeader,
       "csrf-token": csrfToken,
       ...options.headers,
@@ -344,7 +363,9 @@ export class LinkedInApiClient {
     // the request again, as a browser would: keep them and retry. Any other redirect is the login one.
     if (response.status >= 300 && response.status < 400 && response.status !== 304) {
       const location = String(response.headers?.location ?? "");
-      output.debug(`${options.method} ${options.url.split("?")[0]} → ${response.status} -> ${location.slice(0, 160)}`);
+      output.debug(
+        `${options.method} ${options.url.split("?")[0]} → ${response.status} -> ${location.slice(0, 160)}`
+      );
       const setCookies = this.extractSetCookieHeaders(response);
       if (attempt < 2 && setCookies.length > 0 && isSameEndpoint(options.url, location)) {
         await mergeCookies(this.jar, setCookies);
@@ -446,12 +467,14 @@ export function buildApiClient(
   persistCookies: CookiePersistFn,
   proxy?: ProxyConfig,
   rateLimiter?: RateLimiter,
-  persistRateState?: RateStatePersistFn
+  persistRateState?: RateStatePersistFn,
+  browser?: BrowserIdentity
 ): LinkedInApiClient {
   return new LinkedInApiClient({
     account,
     onCookieUpdate: persistCookies,
     proxy,
+    browser,
     rateLimiter,
     onRateStateUpdate: persistRateState,
   });

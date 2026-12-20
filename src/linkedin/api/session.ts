@@ -60,7 +60,8 @@ export async function loadSession(store: Store, accountOption?: string): Promise
     rateLimiter,
     async (lastMessageSentAt) => {
       await store.accounts.writeRateState(profileId, { lastMessageSentAt });
-    }
+    },
+    accountConfig.browser
   );
   apiClient.updateJar(jar);
 

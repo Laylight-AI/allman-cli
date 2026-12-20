@@ -26,7 +26,7 @@
  * the login and later API calls share an IP.
  */
 
-import type { ProxyConfig } from "../../store/types.js";
+import type { BrowserIdentity, ProxyConfig } from "../../store/types.js";
 import * as output from "../../utils/output.js";
 import {
   cookiesFromPlaywright,
@@ -372,8 +372,10 @@ export async function runCdpLogin(options: CdpLoginOptions): Promise<AuthResult>
     if (!(await isAuthenticated(jar))) {
       return failure("Authentication appeared to succeed but session cookies are missing.");
     }
+    const browser = await readBrowserIdentity(cdp, sessionId);
     // Who this is gets resolved through the API afterwards (login.ts).
     return {
+      browser,
       success: true,
       profileUrn: null,
       name: null,
@@ -390,6 +392,44 @@ export async function runCdpLogin(options: CdpLoginOptions): Promise<AuthResult>
       await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
     }
     cdp.close();
+  }
+}
+
+const IDENTITY_SCRIPT = `JSON.stringify((() => {
+  const d = navigator.userAgentData;
+  const brands = d && d.brands ? d.brands.map((b) => '"' + b.brand + '";v="' + b.version + '"').join(", ") : undefined;
+  return {
+    userAgent: navigator.userAgent,
+    secChUa: brands,
+    secChUaPlatform: d && d.platform ? '"' + d.platform + '"' : undefined,
+    secChUaMobile: d ? (d.mobile ? "?1" : "?0") : undefined,
+    acceptLanguage: (navigator.languages || []).slice(0, 2).join(",") || undefined,
+  };
+})())`;
+
+/** The signed-in tab's browser identity, so later API calls look like the same browser. */
+export async function readBrowserIdentity(
+  cdp: Pick<CdpSession, "send">,
+  sessionId: string
+): Promise<BrowserIdentity | undefined> {
+  try {
+    const result = await cdp.send(
+      "Runtime.evaluate",
+      { expression: IDENTITY_SCRIPT, returnByValue: true },
+      sessionId
+    );
+    const value = (result.result as { value?: unknown } | undefined)?.value;
+    const parsed = typeof value === "string" ? (JSON.parse(value) as BrowserIdentity) : undefined;
+    if (parsed?.userAgent) return parsed;
+  } catch (err) {
+    output.debug(`could not read the remote browser's identity: ${(err as Error).message}`);
+  }
+  try {
+    const version = await cdp.send("Browser.getVersion");
+    const userAgent = version.userAgent as string | undefined;
+    return userAgent ? { userAgent } : undefined;
+  } catch {
+    return undefined;
   }
 }
 

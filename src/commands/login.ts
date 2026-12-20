@@ -255,7 +255,13 @@ export async function loginCommand(options: LoginOptions): Promise<void> {
 
   // Save / remove the proxy. Merge into the existing config — rate limits and
   // the git remote live in the same file and must survive a re-login.
-  const savedConfig = await store.accounts.readConfig(profileId);
+  let savedConfig = await store.accounts.readConfig(profileId);
+  // A remote-browser login records that browser; allman's own login clears it (it presents allman's default).
+  if (result.browser || savedConfig.browser) {
+    const { browser: _old, ...rest } = savedConfig;
+    savedConfig = result.browser ? { ...rest, browser: result.browser } : rest;
+    await store.accounts.writeConfig(profileId, savedConfig);
+  }
   if (proxyConfig) {
     await store.accounts.writeConfig(profileId, { ...savedConfig, proxy: proxyConfig });
     output.info(`Proxy configured: ${describeProxy(proxyConfig)}`);
@@ -349,7 +355,14 @@ function buildTempClient(result: AuthResult, proxy: ProxyConfig | undefined) {
     cookiesUpdatedAt: new Date().toISOString(),
     lastSyncAt: null,
   };
-  const apiClient = buildApiClient(tempRecord, async () => {}, proxy);
+  const apiClient = buildApiClient(
+    tempRecord,
+    async () => {},
+    proxy,
+    undefined,
+    undefined,
+    result.browser
+  );
   apiClient.updateJar(loadCookieJar(tempRecord));
   return apiClient;
 }
