@@ -270,6 +270,13 @@ export class LinkedInApiClient {
     return this.proxy ? proxyStatusFailure(this.proxy, status, url) : null;
   }
 
+  /** Keep cookies a response outside request() carried (the realtime stream's redirect), and persist them. */
+  async absorbCookies(setCookieHeaders: string[]): Promise<void> {
+    if (setCookieHeaders.length === 0) return;
+    await mergeCookies(this.jar, setCookieHeaders);
+    if (this.onCookieUpdate) await this.onCookieUpdate(this.jar, setCookieHeaders);
+  }
+
   /** Return a copy of the current cookie jar (for inspection). */
   getJar(): CookieJar {
     return this.jar;

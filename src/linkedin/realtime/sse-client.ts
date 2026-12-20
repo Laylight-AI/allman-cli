@@ -25,6 +25,7 @@ import { createInterface } from "node:readline";
 import axios from "axios";
 import * as output from "../../utils/output.js";
 import type { LinkedInApiClient } from "../api/client.js";
+import { isSameEndpoint } from "../api/client.js";
 import { buildCookieHeader, getCsrfToken } from "../api/cookies.js";
 import { ProxyError } from "../api/proxy.js";
 // Which events LinkedIn should push and in what shape (as LinkedIn's own web client sends them, captured from linkedin.com).
@@ -171,7 +172,7 @@ export class SseClient {
     this.stopHeartbeat();
   }
 
-  private async *streamEvents(): AsyncGenerator<SseEvent> {
+  private async *streamEvents(attempt = 0): AsyncGenerator<SseEvent> {
     const jar = this.apiClient.getJar();
     const cookieHeader = await buildCookieHeader(jar);
     const csrfToken = (await getCsrfToken(jar)) ?? "";
@@ -218,6 +219,23 @@ export class SseClient {
 
     const proxyErr = await this.apiClient.transportStatusError(response.status, streamUrl);
     if (proxyErr) throw proxyErr;
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = String(response.headers?.location ?? "");
+      output.debug(`SSE: connect → ${response.status} -> ${location.slice(0, 160)}`);
+      // As for API calls: a redirect back to the stream hands over cookies (LinkedIn's routing cookies). Keep
+      // them and connect again, as the web client does; only another redirect is the login one.
+      const raw = response.headers?.["set-cookie"];
+      const setCookies = Array.isArray(raw) ? raw : raw ? [String(raw)] : [];
+      response.data?.destroy?.();
+      if (attempt < 2 && setCookies.length > 0 && isSameEndpoint(streamUrl, location)) {
+        await this.apiClient.absorbCookies(setCookies);
+        yield* this.streamEvents(attempt + 1);
+        return;
+      }
+    } else if (response.status === 401) {
+      output.debug("SSE: connect → 401");
+    }
 
     if (response.status === 401 || response.status === 302) {
       throw new Error("LinkedIn session expired. Run `allman login` to re-authenticate.");
