@@ -182,4 +182,25 @@ describe("parseConversationsResponse — participants", () => {
     expect(p?.profilePictures).toEqual([]);
     expect(p?.imageUrl).toBeNull();
   });
+
+  it("names a company Page's inbox from its organization participant", () => {
+    const PAGE = "urn:li:msg_messagingParticipant:urn:li:fsd_pageMailbox:76404945";
+    const [c] = parseConversationsResponse(
+      response({ "*conversationParticipants": [PART_ME, PAGE] }, [
+        {
+          $type: "com.linkedin.messenger.MessagingParticipant",
+          entityUrn: PAGE,
+          hostIdentityUrn: "urn:li:fsd_pageMailbox:76404945",
+          participantType: {
+            organization: {
+              name: { text: "Acme Growth" },
+              pageUrl: "https://www.linkedin.com/company/acme/",
+            },
+          },
+        },
+      ])
+    );
+    expect(c?.participants[0]?.name).toBe("Acme Growth");
+    expect(c?.participants[0]?.profileUrl).toBe("https://www.linkedin.com/company/acme/");
+  });
 });

@@ -125,6 +125,9 @@ interface ParticipantRaw {
   showPremiumInBug?: boolean;
   showVerificationBadge?: boolean;
   participantType?: {
+    // A company Page's inbox (sponsored and outreach messages), or a system sender: a name, no person.
+    organization?: { name?: { text?: string }; pageUrl?: string };
+    custom?: { name?: { text?: string } };
     member?: {
       firstName?: { text?: string };
       lastName?: { text?: string };
@@ -314,9 +317,10 @@ function parseParticipant(
   const member = raw.participantType?.member;
   const firstName = member?.firstName?.text ?? "";
   const lastName = member?.lastName?.text ?? "";
-  const name = `${firstName} ${lastName}`.trim() || null;
+  const other = raw.participantType?.organization ?? raw.participantType?.custom;
+  const name = `${firstName} ${lastName}`.trim() || other?.name?.text?.trim() || null;
   const headline = member?.headline?.text ?? null;
-  const profileUrl = member?.profileUrl ?? null;
+  const profileUrl = member?.profileUrl ?? raw.participantType?.organization?.pageUrl ?? null;
 
   // Every artifact, smallest first. `imageUrl` keeps the historical behaviour
   // of exposing the smallest; the full ladder is now preserved alongside it.

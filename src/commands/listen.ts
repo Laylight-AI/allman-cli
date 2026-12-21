@@ -101,7 +101,8 @@ async function handleEvent(
         ? await conversations.findByUrn(event.conversationUrn)
         : null;
 
-      if (!convInfo && event.conversationUrn) {
+      // Not seen yet, or saved before its sender could be named (a company Page): read it from LinkedIn once.
+      if ((!convInfo || convInfo.record?.name === "Unknown") && event.conversationUrn) {
         await fetchAndUpsertConversation(
           event.conversationUrn,
           myProfileUrn,
