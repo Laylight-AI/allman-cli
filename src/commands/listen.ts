@@ -200,7 +200,13 @@ async function handleEvent(
             }
           : { urn: event.conversationUrn, convId: null, name: null, slug: null, isGroup: false },
         from: { urn: event.fromUrn, name: fromName },
-        message: { urn: event.messageUrn, body, isFromMe },
+        // Attachments (files, shared posts, images) without the bulky raw payload: an attachment-only message has no body.
+        message: {
+          urn: event.messageUrn,
+          body,
+          isFromMe,
+          attachments: attachments.map(({ raw: _raw, ...rest }) => rest),
+        },
       });
 
       // Persist to store — a message is worth keeping if it has a body OR
