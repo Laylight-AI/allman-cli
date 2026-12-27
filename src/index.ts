@@ -29,6 +29,7 @@ import { peopleCommand } from "./commands/people.js";
 import { reactCommand } from "./commands/react.js";
 import { readCommand } from "./commands/read.js";
 import { searchCommand } from "./commands/search.js";
+import { searchPeopleCommand } from "./commands/search-people.js";
 import { sendCommand } from "./commands/send.js";
 import {
   commentCommand,
@@ -447,6 +448,32 @@ program
       json: opts.json ?? globalOpts.json,
       message: opts.message,
       unreact: opts.unreact,
+    });
+  });
+
+program
+  .command("search-people [keywords]")
+  .description(
+    "Search LinkedIn for people by keywords, title, company, industry, school, place and degree (read-only)"
+  )
+  .option("-a, --account <slug>", "account to search with")
+  .option("-s, --store <path>", "store directory")
+  .option("-n, --limit <n>", "max results (default 10, max 50)", (v: string) => parseInt(v, 10))
+  .option("--page <n>", "start at this results page (10 a page)", (v: string) => parseInt(v, 10))
+  .option("--title <title>", 'current title, e.g. "Head of Sales"')
+  .option("--company <ids>", "current company ids, comma separated")
+  .option("--industry <ids>", "industry ids, comma separated")
+  .option("--school <ids>", "school ids, comma separated")
+  .option("--geo <ids>", "place (geo) ids, comma separated, e.g. 101165590 = United Kingdom")
+  .option("--network <degrees>", "F (1st), S (2nd), O (3rd+), comma separated")
+  .option("--json", "output as JSON")
+  .action(async (keywords: string | undefined, opts, cmd) => {
+    const globalOpts = cmd.parent?.opts() ?? {};
+    await searchPeopleCommand(keywords, {
+      ...opts,
+      account: opts.account ?? globalOpts.account,
+      store: opts.store ?? globalOpts.store,
+      json: opts.json ?? globalOpts.json,
     });
   });
 
