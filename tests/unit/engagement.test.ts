@@ -1,6 +1,6 @@
 /** A post's reactions and comments, in the normalized shape LinkedIn answers with. Synthetic people. */
 import { describe, expect, it, vi } from "vitest";
-import { collect, withAllReplies } from "../../src/commands/engagement.js";
+import { collect, reactionsOf, withAllReplies } from "../../src/commands/engagement.js";
 import {
   type PostComment,
   parseComments,
@@ -209,5 +209,41 @@ describe("parseComments reply counts", () => {
       parentId: "7538000000000000000",
       replyCount: null,
     });
+  });
+});
+
+describe("reactionsOf", () => {
+  const found = { items: [], total: 10 };
+  const notFound = Object.assign(new Error("LinkedIn API error: HTTP 404"), { statusCode: 404 });
+
+  it("reads the activity, and an older post's ugcPost when the activity has none", async () => {
+    const read = vi.fn(async (thread: string) => {
+      if (thread === "7521161371636457473") throw notFound;
+      return found;
+    });
+    expect(
+      await reactionsOf(read, "7521161371636457473", "urn:li:ugcPost:7520848358798794753")
+    ).toBe(found);
+    expect(read.mock.calls.map((c) => c[0])).toEqual([
+      "7521161371636457473",
+      "urn:li:ugcPost:7520848358798794753",
+    ]);
+  });
+  it("says unavailable when neither has them, and never asks a share", async () => {
+    const read = vi.fn(async () => {
+      throw notFound;
+    });
+    expect(await reactionsOf(read, "1", "urn:li:share:2")).toEqual({
+      items: [],
+      total: null,
+      unavailable: true,
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+  it("passes on any other failure", async () => {
+    const read = vi.fn(async () => {
+      throw new Error("LinkedIn API error: HTTP 429");
+    });
+    await expect(reactionsOf(read, "1")).rejects.toThrow("429");
   });
 });

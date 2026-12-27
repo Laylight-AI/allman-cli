@@ -25,6 +25,8 @@ import { DEFAULT_PAGE_DELAY, randomPageSleep } from "../utils/random-delay.js";
 
 export interface EngagementOptions {
   account?: string;
+  /** The post's shareUrn (from `allman posts`): where an older post's reactions are when its activity has none. */
+  share?: string;
   store?: string;
   json?: boolean;
   limit?: number;
@@ -91,6 +93,35 @@ export async function withAllReplies(
 
 const REPLIES_PER_THREAD = 200;
 
+const isNotFound = (err: unknown) => {
+  const e = err as { statusCode?: number; message?: string };
+  return e?.statusCode === 404 || /\bHTTP 404\b/.test(e?.message ?? "");
+};
+
+/**
+ * A post's reactions from its activity, else (404) from its ugcPost. Some older posts keep them under neither (their
+ * shareUrn is a share): those come back `unavailable`, so the comments are still read and the caller knows why.
+ */
+export async function reactionsOf(
+  read: (thread: string) => Promise<{ items: PostReaction[]; total: number | null }>,
+  activityId: string,
+  share?: string
+): Promise<{ items: PostReaction[]; total: number | null; unavailable?: boolean }> {
+  try {
+    return await read(activityId);
+  } catch (err) {
+    if (!isNotFound(err)) throw err;
+  }
+  if (share?.startsWith("urn:li:ugcPost:")) {
+    try {
+      return await read(share);
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+    }
+  }
+  return { items: [], total: null, unavailable: true };
+}
+
 export async function engagementCommand(post: string, options: EngagementOptions): Promise<void> {
   const activityId = activityIdOf(post);
   if (!activityId) {
@@ -121,7 +152,11 @@ export async function engagementCommand(post: string, options: EngagementOptions
   let comments: { items: PostComment[]; total: number | null } | null = null;
   try {
     if (only !== "comments") {
-      reactions = await collect((s, c) => fetchReactions(client, activityId, s, c), limit);
+      reactions = await reactionsOf(
+        (thread) => collect((s, c) => fetchReactions(client, thread, s, c), limit),
+        activityId,
+        options.share
+      );
     }
     if (only !== "reactions") {
       if (reactions) await randomPageSleep(DEFAULT_PAGE_DELAY);

@@ -269,6 +269,7 @@ program
     parseInt(v, 10)
   )
   .option("--only <list>", "reactions or comments")
+  .option("--share <urn>", "the post's shareUrn (from allman posts), for older posts' reactions")
   .option("--json", "output as JSON")
   .action(async (post: string, opts, cmd) => {
     const globalOpts = cmd.parent?.opts() ?? {};
