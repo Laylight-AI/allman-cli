@@ -1,7 +1,11 @@
 /** A post's reactions and comments, in the normalized shape LinkedIn answers with. Synthetic people. */
 import { describe, expect, it, vi } from "vitest";
-import { collect } from "../../src/commands/engagement.js";
-import { parseComments, parseReactions } from "../../src/linkedin/api/endpoints/engagement.js";
+import { collect, withAllReplies } from "../../src/commands/engagement.js";
+import {
+  type PostComment,
+  parseComments,
+  parseReactions,
+} from "../../src/linkedin/api/endpoints/engagement.js";
 
 const profile = (id: string, first: string, last: string, slug: string, occupation: string) => ({
   $type: "com.linkedin.voyager.identity.shared.MiniProfile",
@@ -92,6 +96,9 @@ describe("parseComments", () => {
       at: new Date(1797334464863).toISOString(),
       degree: "1st",
       reply: false,
+      commentId: null,
+      parentId: null,
+      replyCount: null,
     });
     expect(items[1]).toMatchObject({ name: "Jane Roe", reply: true });
   });
@@ -136,5 +143,71 @@ describe("collect", () => {
     const page = vi.fn(async () => ({ items: [], total: 99, fetched: 0 }));
     expect((await collect(page, 500, async () => {})).items).toEqual([]);
     expect(page).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("withAllReplies", () => {
+  const top = (id: string, replyCount: number): PostComment => ({
+    kind: "person",
+    name: id,
+    slug: null,
+    id: null,
+    headline: null,
+    text: id,
+    at: null,
+    degree: null,
+    reply: false,
+    commentId: id,
+    parentId: null,
+    replyCount,
+  });
+  const reply = (id: string, parent: string): PostComment => ({
+    ...top(id, 0),
+    reply: true,
+    parentId: parent,
+    replyCount: null,
+  });
+
+  it("reads only the threads with replies left out, and doesn't repeat the ones already there", async () => {
+    const comments = [reply("a1", "A"), top("A", 3), top("B", 1), reply("b1", "B"), top("C", 0)];
+    const fetchThread = vi.fn(async (id: string) => ({
+      items: id === "A" ? [reply("a1", "A"), reply("a2", "A"), reply("a3", "A")] : [],
+      total: 3,
+      fetched: 3,
+    }));
+    const all = await withAllReplies(comments, fetchThread, async () => {});
+    expect(fetchThread.mock.calls.map((c) => c[0])).toEqual(["A"]); // B has its one reply, C none
+    expect(all.map((c) => c.commentId)).toEqual(["A", "a1", "a2", "a3", "B", "b1", "C"]);
+  });
+});
+
+describe("parseComments reply counts", () => {
+  it("reads how many replies each comment has, and marks a thread's comments as its replies", () => {
+    const raw = {
+      included: [
+        {
+          $type: "com.linkedin.voyager.feed.Comment",
+          entityUrn: "urn:li:fs_objectComment:(7538581516063264769,activity:7538547195185139712)",
+          commenter: {},
+          commentV2: { text: "top" },
+        },
+        {
+          $type: "com.linkedin.voyager.feed.shared.SocialActivityCounts",
+          entityUrn:
+            "urn:li:fs_socialActivityCounts:urn:li:comment:(activity:7538547195185139712,7538581516063264769)",
+          numComments: 4,
+        },
+      ],
+    };
+    expect(parseComments(raw).items[0]).toMatchObject({
+      commentId: "7538581516063264769",
+      replyCount: 4,
+      reply: false,
+    });
+    expect(parseComments(raw, "7538000000000000000").items[0]).toMatchObject({
+      reply: true,
+      parentId: "7538000000000000000",
+      replyCount: null,
+    });
   });
 });
