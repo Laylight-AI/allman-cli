@@ -174,13 +174,19 @@ export function parseComments(raw: Raw, parent?: string): EngagementPage<PostCom
   };
 }
 
+/**
+ * One page of a post's reactions. `thread` is the URN they hang off: the activity for most posts; some older ones
+ * answer 404 there and keep them under their ugcPost URN (the post's shareUrn) instead.
+ */
 export async function fetchReactions(
   client: LinkedInApiClient,
-  activityId: string,
+  thread: string,
   start: number,
   count: number
 ): Promise<EngagementPage<PostReaction>> {
-  const threadUrn = encodeURIComponent(`urn:li:activity:${activityId}`);
+  const threadUrn = encodeURIComponent(
+    /^urn:li:/.test(thread) ? thread : `urn:li:activity:${thread}`
+  );
   const raw = await client.request<Raw>({
     method: "GET",
     url: `${API}/feed/reactions?count=${count}&q=reactionType&sortOrder=REV_CHRON&start=${start}&threadUrn=${threadUrn}`,
