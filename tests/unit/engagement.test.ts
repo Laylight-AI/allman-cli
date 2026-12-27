@@ -95,6 +95,29 @@ describe("parseComments", () => {
     });
     expect(items[1]).toMatchObject({ name: "Jane Roe", reply: true });
   });
+
+  it("puts each reply after the comment it answers, as LinkedIn lists them first", () => {
+    const c = (id: string, said: string, parent?: string) => ({
+      $type: "com.linkedin.voyager.feed.Comment",
+      entityUrn: `urn:li:fs_objectComment:(${id},activity:7538547195185139712)`,
+      commenter: {},
+      commentV2: { text: said },
+      ...(parent
+        ? { parentCommentUrn: `urn:li:comment:(activity:7538547195185139712,${parent})` }
+        : {}),
+    });
+    const A = "7538567135313223680";
+    const B = "7538567135313223681";
+    const raw = {
+      included: [
+        c("7538567135313223690", "reply to A", A),
+        c(A, "A"),
+        c(B, "B"),
+        c("7538567135313223691", "orphan", "7538567135313220000"),
+      ],
+    };
+    expect(parseComments(raw).items.map((x) => x.text)).toEqual(["A", "reply to A", "B", "orphan"]);
+  });
 });
 
 describe("collect", () => {

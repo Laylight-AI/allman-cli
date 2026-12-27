@@ -105,10 +105,18 @@ export function parseReactions(raw: Raw): EngagementPage<PostReaction> {
   return { items, total: raw.data?.paging?.total ?? null, fetched: fetchedOf(raw) };
 }
 
-/** Pure parser — exposed for unit tests. Replies LinkedIn includes come after the comment they answer. */
+/** A comment's own id in either of LinkedIn's URN forms, (id,activity:…) or (activity:…,id): not the post's. */
+export function commentId(urn: unknown): string | null {
+  return /(?<!activity:)\b(\d{15,})\b/.exec(String(urn ?? ""))?.[1] ?? null;
+}
+
+/**
+ * Pure parser — exposed for unit tests. LinkedIn lists the replies it includes before the comments they answer; they
+ * are put back after their comment (a reply whose comment isn't on the page stays where it was).
+ */
 export function parseComments(raw: Raw): EngagementPage<PostComment> {
   const urns = byUrn(raw);
-  const items: PostComment[] = [];
+  const items: (PostComment & { _id: string | null; _parent: string | null })[] = [];
   for (const e of raw.included ?? []) {
     if (!(e.$type ?? "").endsWith(".Comment")) continue;
     const commenter = (e.commenter ?? {}) as Record<string, unknown>;
@@ -128,9 +136,21 @@ export function parseComments(raw: Raw): EngagementPage<PostComment> {
       at: created,
       degree: distance ? (DEGREES[distance] ?? null) : null,
       reply: Boolean(e.parentCommentUrn),
+      _id: commentId(e.entityUrn),
+      _parent: e.parentCommentUrn ? commentId(e.parentCommentUrn) : null,
     });
   }
-  return { items, total: raw.data?.paging?.total ?? null, fetched: fetchedOf(raw) };
+  const tops = new Set(items.filter((c) => !c.reply && c._id).map((c) => c._id));
+  const ordered: typeof items = [];
+  for (const c of items) {
+    if (c.reply && c._parent && tops.has(c._parent)) continue; // placed under its comment below
+    ordered.push(c, ...(c.reply ? [] : items.filter((r) => r.reply && r._parent === c._id)));
+  }
+  return {
+    items: ordered.map(({ _id, _parent, ...c }) => c),
+    total: raw.data?.paging?.total ?? null,
+    fetched: fetchedOf(raw),
+  };
 }
 
 export async function fetchReactions(
