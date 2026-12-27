@@ -1,0 +1,117 @@
+/** A post's reactions and comments, in the normalized shape LinkedIn answers with. Synthetic people. */
+import { describe, expect, it, vi } from "vitest";
+import { collect } from "../../src/commands/engagement.js";
+import { parseComments, parseReactions } from "../../src/linkedin/api/endpoints/engagement.js";
+
+const profile = (id: string, first: string, last: string, slug: string, occupation: string) => ({
+  $type: "com.linkedin.voyager.identity.shared.MiniProfile",
+  entityUrn: `urn:li:fs_miniProfile:${id}`,
+  firstName: first,
+  lastName: last,
+  publicIdentifier: slug,
+  occupation,
+});
+
+describe("parseReactions", () => {
+  it("names each person (or company page) and how they reacted", () => {
+    const raw = {
+      data: { paging: { total: 184 }, "*elements": ["r1", "r2"] },
+      included: [
+        {
+          $type: "com.linkedin.voyager.feed.shared.Reaction",
+          actorUrn: "urn:li:fs_miniProfile:ACoA1",
+          reactionType: "PRAISE",
+          name: { text: "Jane Roe" },
+        },
+        {
+          $type: "com.linkedin.voyager.feed.shared.Reaction",
+          actorUrn: "urn:li:fs_normalized_company:146733877",
+          reactionType: "LIKE",
+          name: { text: "Acme" },
+          description: { text: "351 followers" },
+        },
+        profile("ACoA1", "Jane", "Roe", "janeroe", "Head of Sales"),
+      ],
+    };
+    expect(parseReactions(raw)).toEqual({
+      total: 184,
+      fetched: 2,
+      items: [
+        {
+          kind: "person",
+          name: "Jane Roe",
+          slug: "janeroe",
+          id: "ACoA1",
+          headline: "Head of Sales",
+          type: "PRAISE",
+        },
+        {
+          kind: "company",
+          name: "Acme",
+          slug: null,
+          id: "146733877",
+          headline: "351 followers",
+          type: "LIKE",
+        },
+      ],
+    });
+  });
+});
+
+describe("parseComments", () => {
+  it("reads the commenter, text, time, degree and whether it is a reply", () => {
+    const comment = (id: string, who: string, said: string, parent?: string) => ({
+      $type: "com.linkedin.voyager.feed.Comment",
+      entityUrn: `urn:li:fs_objectComment:(${id},activity:1)`,
+      commenter: {
+        "*miniProfile": `urn:li:fs_miniProfile:${who}`,
+        distance: { value: "DISTANCE_1" },
+      },
+      commentV2: { text: said },
+      createdTime: 1797334464863,
+      ...(parent ? { parentCommentUrn: parent } : {}),
+    });
+    const raw = {
+      data: { paging: { total: 41 } },
+      included: [
+        comment("1", "ACoA2", "i disagree, its useful"),
+        comment("2", "ACoA1", "fair point", "urn:li:comment:(activity:1,1)"),
+        profile("ACoA2", "Eddy", "Davies", "eddydavies", "CTO"),
+        profile("ACoA1", "Jane", "Roe", "janeroe", "Head of Sales"),
+      ],
+    };
+    const { items, total } = parseComments(raw);
+    expect(total).toBe(41);
+    expect(items[0]).toEqual({
+      kind: "person",
+      name: "Eddy Davies",
+      slug: "eddydavies",
+      id: "ACoA2",
+      headline: "CTO",
+      text: "i disagree, its useful",
+      at: new Date(1797334464863).toISOString(),
+      degree: "1st",
+      reply: false,
+    });
+    expect(items[1]).toMatchObject({ name: "Jane Roe", reply: true });
+  });
+});
+
+describe("collect", () => {
+  it("pages from where the last page ended, until the total, the limit or an empty page", async () => {
+    // LinkedIn sends 35 though 50 were asked for: the next page must start at 35, not 50.
+    const page = vi.fn(async (start: number) => {
+      const n = start < 41 ? Math.min(35, 41 - start) : 0;
+      return { items: Array(n).fill(start), total: 41, fetched: n };
+    });
+    const pause = vi.fn(async () => {});
+    expect((await collect(page, 500, pause)).items).toHaveLength(41);
+    expect(page.mock.calls.map((c) => c[0])).toEqual([0, 35]);
+    expect((await collect(page, 20, pause)).items).toHaveLength(20);
+  });
+  it("stops on a page that says nothing came", async () => {
+    const page = vi.fn(async () => ({ items: [], total: 99, fetched: 0 }));
+    expect((await collect(page, 500, async () => {})).items).toEqual([]);
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+});

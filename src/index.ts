@@ -17,6 +17,7 @@ import { connectCommand } from "./commands/connect.js";
 import { connectionsCommand } from "./commands/connections.js";
 import { connectionsOfCommand } from "./commands/connections-of.js";
 import { conversationsCommand } from "./commands/conversations.js";
+import { engagementCommand } from "./commands/engagement.js";
 import { enrichCommand } from "./commands/enrich.js";
 import { grepCommand } from "./commands/grep.js";
 import { inboxCommand } from "./commands/inbox.js";
@@ -257,6 +258,26 @@ program
   .option("--json", "output as JSON")
   .action(async (post, text, opts, cmd) => {
     await commentCommand(post, text, common(opts, cmd));
+  });
+
+program
+  .command("engagement <post>")
+  .description("Who reacted to a post and who commented on it (read-only)")
+  .option("-a, --account <slug>", "account to use")
+  .option("-s, --store <path>", "store directory")
+  .option("-n, --limit <n>", "max reactions and max comments (default 100, max 500)", (v: string) =>
+    parseInt(v, 10)
+  )
+  .option("--only <list>", "reactions or comments")
+  .option("--json", "output as JSON")
+  .action(async (post: string, opts, cmd) => {
+    const globalOpts = cmd.parent?.opts() ?? {};
+    await engagementCommand(post, {
+      ...opts,
+      account: opts.account ?? globalOpts.account,
+      store: opts.store ?? globalOpts.store,
+      json: opts.json ?? globalOpts.json,
+    });
   });
 
 program
