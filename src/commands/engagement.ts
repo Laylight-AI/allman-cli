@@ -12,8 +12,10 @@ import {
   type EngagementPage,
   fetchComments,
   fetchReactions,
+  fetchReplies,
   type PostComment,
   type PostReaction,
+  threaded,
 } from "../linkedin/api/endpoints/engagement.js";
 import { activityIdOf } from "../linkedin/api/endpoints/social.js";
 import { loadSession } from "../linkedin/api/session.js";
@@ -53,6 +55,42 @@ export async function collect<T>(
   return { items, total };
 }
 
+/**
+ * The replies LinkedIn left out: for each top-level comment that says it has more replies than came with it, its
+ * thread is read on its own, paced. Replies already there aren't repeated.
+ */
+export async function withAllReplies(
+  comments: PostComment[],
+  fetchThread: (
+    comment: string,
+    start: number,
+    count: number
+  ) => Promise<EngagementPage<PostComment>>,
+  pause: () => Promise<void> = () => randomPageSleep(DEFAULT_PAGE_DELAY)
+): Promise<PostComment[]> {
+  const all = [...comments];
+  const have = new Set(all.map((c) => c.commentId).filter(Boolean));
+  for (const top of comments) {
+    if (top.reply || !top.commentId || !top.replyCount) continue;
+    const bundled = comments.filter((c) => c.parentId === top.commentId).length;
+    if (bundled >= top.replyCount) continue;
+    await pause();
+    const thread = await collect(
+      (s, c) => fetchThread(top.commentId as string, s, c),
+      REPLIES_PER_THREAD,
+      pause
+    );
+    for (const r of thread.items) {
+      if (r.commentId && have.has(r.commentId)) continue;
+      if (r.commentId) have.add(r.commentId);
+      all.push(r);
+    }
+  }
+  return threaded(all);
+}
+
+const REPLIES_PER_THREAD = 200;
+
 export async function engagementCommand(post: string, options: EngagementOptions): Promise<void> {
   const activityId = activityIdOf(post);
   if (!activityId) {
@@ -88,6 +126,9 @@ export async function engagementCommand(post: string, options: EngagementOptions
     if (only !== "reactions") {
       if (reactions) await randomPageSleep(DEFAULT_PAGE_DELAY);
       comments = await collect((s, c) => fetchComments(client, activityId, s, c), limit);
+      comments.items = await withAllReplies(comments.items, (id, s, c) =>
+        fetchReplies(client, activityId, id, s, c)
+      );
     }
   } catch (err) {
     output.error(`Could not read the post's engagement: ${(err as Error).message}`, 1);

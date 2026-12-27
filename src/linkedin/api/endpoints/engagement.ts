@@ -4,8 +4,12 @@
  *   GET /voyager/api/feed/reactions?q=reactionType&sortOrder=REV_CHRON&threadUrn=urn:li:activity:<id>&start&count
  *   GET /voyager/api/feed/comments?q=comments&sortOrder=RELEVANCE&updateId=activity:<id>&start&count
  *
- * Both answer normalized: `data.paging.total` and `included` holding Reaction / Comment entities and the MiniProfile
- * (or MiniCompany) of each actor, joined by URN. Checked against a live post (184 reactions, 41 top-level comments).
+ *   GET /voyager/api/feed/comments?q=comments&sortOrder=CHRON&updateId=comment:(activity:<id>,<comment id>)  (a thread)
+ *
+ * All answer normalized: `data.paging.total` and `included` holding Reaction / Comment entities and the MiniProfile
+ * (or MiniCompany) of each actor, joined by URN. Comments are read in time order: "relevance" (the default view)
+ * leaves some out. A comment comes with only its first replies; its SocialActivityCounts says how many it has, and
+ * the thread request reads the rest. Checked against a live post (184 reactions, 41 top-level comments).
  */
 import type { LinkedInApiClient } from "../client.js";
 
@@ -35,6 +39,11 @@ export interface PostComment extends Engager {
   degree: string | null;
   /** True for a reply to another comment. */
   reply: boolean;
+  /** The comment's own id, and for a reply the id of the comment it answers. */
+  commentId: string | null;
+  parentId: string | null;
+  /** How many replies LinkedIn says a top-level comment has. */
+  replyCount: number | null;
 }
 
 export interface EngagementPage<T> {
@@ -110,13 +119,28 @@ export function commentId(urn: unknown): string | null {
   return /(?<!activity:)\b(\d{15,})\b/.exec(String(urn ?? ""))?.[1] ?? null;
 }
 
-/**
- * Pure parser — exposed for unit tests. LinkedIn lists the replies it includes before the comments they answer; they
- * are put back after their comment (a reply whose comment isn't on the page stays where it was).
- */
-export function parseComments(raw: Raw): EngagementPage<PostComment> {
+/** Replies after the comment they answer (LinkedIn lists the ones it includes first); a reply whose comment isn't
+ * here stays where it was. */
+export function threaded(items: PostComment[]): PostComment[] {
+  const tops = new Set(items.filter((c) => !c.reply && c.commentId).map((c) => c.commentId));
+  const ordered: PostComment[] = [];
+  for (const c of items) {
+    if (c.reply && c.parentId && tops.has(c.parentId)) continue; // placed under its comment below
+    ordered.push(c, ...(c.reply ? [] : items.filter((r) => r.reply && r.parentId === c.commentId)));
+  }
+  return ordered;
+}
+
+/** Pure parser — exposed for unit tests. `parent` marks every comment of a thread read on its own as its reply. */
+export function parseComments(raw: Raw, parent?: string): EngagementPage<PostComment> {
   const urns = byUrn(raw);
-  const items: (PostComment & { _id: string | null; _parent: string | null })[] = [];
+  const replies = new Map<string, number>();
+  for (const e of raw.included ?? []) {
+    if (!(e.$type ?? "").endsWith(".SocialActivityCounts")) continue;
+    const id = /urn:li:comment:/.test(String(e.entityUrn ?? "")) ? commentId(e.entityUrn) : null;
+    if (id && typeof e.numComments === "number") replies.set(id, e.numComments);
+  }
+  const items: PostComment[] = [];
   for (const e of raw.included ?? []) {
     if (!(e.$type ?? "").endsWith(".Comment")) continue;
     const commenter = (e.commenter ?? {}) as Record<string, unknown>;
@@ -130,24 +154,21 @@ export function parseComments(raw: Raw): EngagementPage<PostComment> {
     const created =
       typeof e.createdTime === "number" ? new Date(e.createdTime).toISOString() : null;
     const distance = (commenter.distance as { value?: string } | undefined)?.value;
+    const id = commentId(e.entityUrn);
+    const answers = parent ?? (e.parentCommentUrn ? commentId(e.parentCommentUrn) : null);
     items.push({
       ...who,
       text: text(e.commentV2) ?? text(e.comment),
       at: created,
       degree: distance ? (DEGREES[distance] ?? null) : null,
-      reply: Boolean(e.parentCommentUrn),
-      _id: commentId(e.entityUrn),
-      _parent: e.parentCommentUrn ? commentId(e.parentCommentUrn) : null,
+      reply: Boolean(parent || e.parentCommentUrn),
+      commentId: id,
+      parentId: answers,
+      replyCount: !(parent || e.parentCommentUrn) && id ? (replies.get(id) ?? null) : null,
     });
   }
-  const tops = new Set(items.filter((c) => !c.reply && c._id).map((c) => c._id));
-  const ordered: typeof items = [];
-  for (const c of items) {
-    if (c.reply && c._parent && tops.has(c._parent)) continue; // placed under its comment below
-    ordered.push(c, ...(c.reply ? [] : items.filter((r) => r.reply && r._parent === c._id)));
-  }
   return {
-    items: ordered.map(({ _id, _parent, ...c }) => c),
+    items: threaded(items),
     total: raw.data?.paging?.total ?? null,
     fetched: fetchedOf(raw),
   };
@@ -176,7 +197,26 @@ export async function fetchComments(
   const updateId = encodeURIComponent(`activity:${activityId}`);
   const raw = await client.request<Raw>({
     method: "GET",
-    url: `${API}/feed/comments?count=${count}&q=comments&sortOrder=RELEVANCE&start=${start}&updateId=${updateId}`,
+    url: `${API}/feed/comments?count=${count}&q=comments&sortOrder=CHRON&start=${start}&updateId=${updateId}`,
   });
   return parseComments(raw);
+}
+
+/** One page of a comment's replies. */
+export async function fetchReplies(
+  client: LinkedInApiClient,
+  activityId: string,
+  comment: string,
+  start: number,
+  count: number
+): Promise<EngagementPage<PostComment>> {
+  // encodeURIComponent leaves ( and ) alone, and LinkedIn refuses them raw here (400).
+  const updateId = encodeURIComponent(`comment:(activity:${activityId},${comment})`)
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29");
+  const raw = await client.request<Raw>({
+    method: "GET",
+    url: `${API}/feed/comments?count=${count}&q=comments&sortOrder=CHRON&start=${start}&updateId=${updateId}`,
+  });
+  return parseComments(raw, comment);
 }
